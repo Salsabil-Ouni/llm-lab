@@ -220,3 +220,21 @@ Le pipeline a vérifié cette empreinte sur le fichier de mon registre (`: OK`) 
 L'interface répond sur mon sujet, avec `assistant-tp53:v2` dans l'en-tête :
 
 ![Interface TP53](rendu/captures/p7_interface_v2.png)
+
+## Complément : performance
+
+Mesure faite sur l'instance `llm-lab` (`t3.large` : 2 processeurs virtuels, 8 Go de mémoire, sans carte graphique), avec `ollama run --verbose assistant-tp53:v2` et la question « Que signifie R175H ? ». C'est une seule mesure : elle donne des ordres de grandeur.
+
+| Mesure | Temps |
+| --- | --- |
+| Chargement du modèle en mémoire | 11,6 s |
+| Génération de la réponse (24 jetons, 3,2 jetons par seconde) | 7,5 s |
+| La même question dans l'interface web | 28 à 45 s |
+
+La génération n'explique qu'une partie de l'attente. Le chargement en explique une autre : Ollama décharge le modèle après quelques minutes sans question. Le reste vient probablement de la recherche documentaire et de la lecture de la consigne, que je n'ai pas mesurées séparément.
+
+Pistes d'amélioration, non appliquées :
+
+1. **Garder le modèle en mémoire** (`OLLAMA_KEEP_ALIVE`) : évite environ 12 s après une pause. Il faut modifier `docker-compose.yml`, et la mémoire reste occupée en permanence.
+2. **Adapter la recherche documentaire** : les documents indexés parlent de l'école, pas de TP53. On pourrait la désactiver pour `assistant-tp53`, ou mieux, indexer des documents sur TP53, ce qui permettrait aussi de citer des sources. Gain de temps non mesuré.
+3. **Choisir une instance plus rapide** (par exemple `m7i`, essayée à l'étape 2) : réponses plus rapides attendues, pour un coût plus élevé. Vitesse non mesurée.
