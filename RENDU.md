@@ -20,6 +20,12 @@ Sortie de `describe-stacks`, puis l'interface qui répond à une question.
 
 ![L'interface répond](rendu/captures/e2_reponse.png)
 
+**Questions de synthèse**
+
+1. **Pourquoi le modèle CloudFormation ne crée-t-il aucun rôle IAM ?** Le Learner Lab n'autorise pas la création de rôles. Le modèle réutilise le profil d'instance existant, `LabInstanceProfile`, qui donne à l'instance les droits nécessaires (ECR, Session Manager).
+2. **Que cache `NoEcho`, et que ne cache-t-il pas ?** La valeur est masquée dans la console et les réponses de CloudFormation. Elle n'est pas chiffrée pour autant : le code d'accès est écrit en clair dans `/opt/llm/.env` sur l'instance, et passe aussi par le script de démarrage (`UserData`), lisible par quiconque a les droits sur l'instance.
+3. **Deux avantages d'une pile ?** La reproductibilité : le même fichier recrée la même infrastructure, sans oubli, et il est versionné dans Git. La gestion d'ensemble : tout se met à jour ou se supprime en une seule opération, avec retour arrière automatique en cas d'échec.
+
 ### Étape 3 : Lab 5, pipeline CI/CD
 
 Historique de l'onglet Actions : exécution rouge de la tâche 4 (test en échec, `deploy` ignoré) et exécutions vertes.
@@ -27,6 +33,12 @@ Historique de l'onglet Actions : exécution rouge de la tâche 4 (test en échec
 ![Historique des exécutions](rendu/captures/e3_historique.jpg)
 
 ![Exécution en échec](rendu/captures/e3_pipeline_rouge.jpg)
+
+**Questions de synthèse**
+
+1. **Intégration continue et déploiement continu ?** L'intégration continue est le job `test` : sur une machine GitHub, sans accès à AWS, il lance `pytest`. Le déploiement continu est le job `deploy`, exécuté seulement si les tests passent : image poussée dans ECR, application redémarrée sur l'instance, puis vérifiée.
+2. **Pourquoi pas les identifiants AWS dans les secrets GitHub ?** Ceux du Learner Lab sont temporaires (il faudrait les recopier à chaque session) et donnent des droits larges hors d'AWS. L'exécuteur tourne sur l'instance et utilise son rôle : aucune clé à stocker.
+3. **Sans la vérification de `/api/health` ?** `docker compose up -d` réussit dès que le conteneur est lancé, même s'il s'arrête juste après. Le pipeline serait vert alors que le service est en panne. La vérification fait échouer le job si la bonne version et le bon modèle ne répondent pas.
 
 ### Étape 4 : Lab 6, modèle affiné
 
@@ -39,6 +51,13 @@ En-tête « eps-assistant · modèle prêt » :
 Les deux lignes de rappel de la tâche 5 : `llama3.2:3b` obtient 41,8 % (0/5), `eps-assistant` obtient 100 % (5/5).
 
 ![Rappel avant et après affinage](rendu/captures/e4_rappel.jpg)
+
+**Questions de synthèse**
+
+1. **Pourquoi évaluer avec d'autres formulations ?** Pour vérifier que le modèle a appris les faits et les retrouve quand la question est posée autrement. Avec les phrases de l'entraînement, on mesurerait surtout la mémorisation, et le score serait trop optimiste.
+2. **Pourquoi la même taille et la même vitesse ?** Les petites matrices LoRA sont fusionnées dans les poids du modèle de base. Le résultat a la même architecture, le même nombre de paramètres et la même quantification : seules les valeurs des poids changent.
+3. **Où sont le modèle et son choix ?** Au Lab 6, le modèle est sur le disque de l'instance (dans Ollama) et le choix dans `/opt/llm/.env`, ni dans l'image ECR ni dans GitHub. Si la pile est recréée, les deux sont perdus. L'évaluation corrige cela : modèle dans S3, choix dans `deploy/modele.env`.
+4. **Si les frais changent ?** Il faut mettre à jour les données, réentraîner, convertir et redéployer. La recherche documentaire (RAG) évite de réentraîner : elle fournit au modèle le texte à jour au moment de la question.
 
 ### Étape 5 : Lab 7, recherche documentaire (RAG)
 
@@ -58,6 +77,13 @@ Les quatre rappels de la tâche 6 :
 Réponse sur la session TEF après le commit de la tâche 7, sans réentraînement. La seconde question de la capture montre une limite : les passages retrouvés ne répondent pas à la question sur l'internat, et la réponse n'est pas fiable.
 
 ![Session TEF](rendu/captures/e5_session_tef.png)
+
+**Questions de synthèse**
+
+1. **Fine-tuning ou RAG quand les frais changent ?** Avec le fine-tuning, il faut réentraîner et redéployer. Avec le RAG, il suffit de modifier `app/connaissances.md` et de faire un commit. Seul le RAG peut citer ses sources.
+2. **Le seuil de 0,45 ?** Il écarte les passages trop éloignés de la question. Dans nos essais, les bons passages obtenaient environ 0,63 à 0,82, et la question sur le cloud au plus 0,34. Avec 0, les trois passages les plus proches seraient ajoutés à toute question, même hors sujet. Avec 0,9, presque aucun ne passerait : le RAG serait désactivé en pratique.
+3. **« Et pour un étudiant étranger ? »** La recherche ne porte que sur cette dernière question, qui ne parle ni de coût ni de cycle ingénieur : elle risque de manquer les passages sur les frais. On peut chercher avec les deux dernières questions réunies, ou faire reformuler une question complète avant la recherche.
+4. **Pourquoi la consigne ne suffit-elle pas ?** C'est une demande, pas une garantie : le modèle peut compléter avec une réponse plausible mais inventée. Ici, deux passages faiblement liés dépassaient le seuil (0,51 et 0,47) et le modèle a brodé sur un « foyer ». On peut relever le seuil, ajouter l'information exacte aux connaissances et vérifier les réponses.
 
 ## Évaluation : registre et pipeline
 
