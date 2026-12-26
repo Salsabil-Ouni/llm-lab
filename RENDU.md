@@ -1,0 +1,196 @@
+# Rendu : évaluation LLM sur AWS
+
+**Salsabil Ouni** · dépôt `Salsabil-Ouni/llm-lab` · région `us-east-1` · instance `llm-lab` (`t3.large`)
+
+Sommaire : [Étapes 1 à 5](#partie-obligatoire) · [Parties 1 à 7](#évaluation--registre-et-pipeline) · [Partie 8](#partie-8--personnaliser-linterface) · [Partie 9](#partie-9--questions-de-synthèse) · [Bonus A](#bonus-a--basculer-en-direct-entre-v1-et-v2) · [Bonus B](#bonus-b--preuve-du-fine-tuning)
+
+## Partie obligatoire
+
+### Étape 1 : repartir de zéro
+
+Sortie des trois commandes de vérification : le numéro de compte, aucune pile `llm-lab`, aucun dépôt ECR.
+
+![Vérification après nettoyage](rendu/captures/e1_verification.jpg)
+
+### Étape 2 : Lab 4, CloudFormation
+
+Sortie de `describe-stacks`, puis l'interface qui répond à une question.
+
+![Sorties de la pile](rendu/captures/e2_sorties_pile.jpg)
+
+![L'interface répond](rendu/captures/e2_reponse.png)
+
+### Étape 3 : Lab 5, pipeline CI/CD
+
+Historique de l'onglet Actions : exécution rouge de la tâche 4 (test en échec, `deploy` ignoré) et exécutions vertes.
+
+![Historique des exécutions](rendu/captures/e3_historique.jpg)
+
+![Exécution en échec](rendu/captures/e3_pipeline_rouge.jpg)
+
+### Étape 4 : Lab 6, modèle affiné
+
+En-tête « eps-assistant · modèle prêt » :
+
+![En-tête avec eps-assistant](rendu/captures/e4_entete.png)
+
+![Service sur eps-assistant](rendu/captures/e4_service_eps.jpg)
+
+Les deux lignes de rappel de la tâche 5 : `llama3.2:3b` obtient 41,8 % (0/5), `eps-assistant` obtient 100 % (5/5).
+
+![Rappel avant et après affinage](rendu/captures/e4_rappel.jpg)
+
+### Étape 5 : Lab 7, recherche documentaire (RAG)
+
+Réponses avec leur ligne « Sources » :
+
+![Réponses avec sources](rendu/captures/e5_sources.png)
+
+Les quatre rappels de la tâche 6 :
+
+| Modèle | Sans RAG | Avec RAG |
+| --- | --- | --- |
+| `llama3.2:3b` | 38,2 % (0/5) | 83,3 % (3/5) |
+| `eps-assistant` | 100 % (5/5) | 100 % (5/5) |
+
+![Les quatre rappels](rendu/captures/e5_quatre_rappels.jpg)
+
+Réponse sur la session TEF après le commit de la tâche 7, sans réentraînement. La seconde question de la capture montre une limite : les passages retrouvés ne répondent pas à la question sur l'internat, et la réponse n'est pas fiable.
+
+![Session TEF](rendu/captures/e5_session_tef.png)
+
+## Évaluation : registre et pipeline
+
+### Partie 1 : registre de modèles dans S3
+
+Sortie de `get-bucket-versioning` :
+
+![Versionnage activé](rendu/captures/p1_versionnage.jpg)
+
+### Partie 2 : publier v1
+
+![v1 dans le registre](rendu/captures/p2_registre.jpg)
+
+### Partie 3 : décrire le modèle
+
+Le fichier [`deploy/modele.env`](deploy/modele.env) décrit le modèle en service.
+
+### Partie 4 : le script de déploiement
+
+1. **Pourquoi rien n'est téléchargé si le modèle est déjà dans Ollama ?** Le script cherche d'abord `NOM:VERSION` dans `ollama list`. S'il y est, il passe directement à la bascule. Un retour vers une version déjà déployée est donc rapide : pas de nouveau téléchargement de 2 Go.
+2. **Et si `MODEL_SHA256` ne correspond pas ?** Le fichier téléchargé est supprimé, le script s'arrête avec une erreur et le job de déploiement échoue. Le `.env` n'est pas modifié, car cette étape vient après la vérification : l'ancien modèle reste en service.
+3. **Pourquoi `eps-assistant:v1` et non `eps-assistant` ?** Plusieurs versions peuvent coexister dans Ollama. L'en-tête et `/api/health` indiquent la version réellement servie, et l'on revient à une version précédente en changeant seulement ce nom.
+
+### Partie 5 : le script dans le pipeline
+
+L'étape « Déployer le modèle » dépliée, puis l'en-tête de l'interface.
+
+![Déployer le modèle, début](rendu/captures/p5_deployer_debut.jpg)
+
+![Déployer le modèle, fin](rendu/captures/p5_deployer_fin.jpg)
+
+![En-tête avec v1](rendu/captures/p5_entete_v1.png)
+
+### Partie 6 : la version v2
+
+**Voie A** : mon propre modèle, `assistant-tp53`, un assistant sur le gène TP53 affiné dans Colab. Sur les questions de test, le rappel passe de 44,0 % avant l'entraînement (1/10 à plus de 80 %) à 98,2 % après (10/10).
+
+![Les deux versions dans le registre](rendu/captures/p6_deux_versions.jpg)
+
+### Partie 7 : déployer v2, revenir à v1
+
+Premier déploiement de v2 (téléchargement, vérification `OK`, création) :
+
+![Déploiement de v2](rendu/captures/p7_pipeline_v2.jpg)
+
+Retour à v1, sans téléchargement :
+
+![Retour à v1](rendu/captures/p7_retour_v1.jpg)
+
+L'interface avec v2 :
+
+![Interface avec v2](rendu/captures/p7_interface_v2.png)
+
+## Partie 8 : personnaliser l'interface
+
+Modifications : couleur violette, bandeau avec sous-titre, bulles arrondies, message d'accueil, titre de l'onglet « Assistant de Salsabil · gène TP53 ». Modification personnelle : un pied de page avec mon nom et celui de l'assistant.
+
+Avant :
+
+![Avant](rendu/captures/p8_avant.png)
+
+Après :
+
+![Après](rendu/captures/p8_apres.png)
+
+Journal du test en échec (tâche 8.5) : le test cherchait encore « LLM Lab ».
+
+![Test en échec](rendu/captures/p8_test_en_echec.jpg)
+
+## Partie 9 : questions de synthèse
+
+**1. Pourquoi le fichier du modèle n'est-il pas dans le dépôt Git ? Qu'est-ce qui y est à la place ?**
+
+Le fichier pèse environ 2 Go. Git est fait pour du texte, garde tout l'historique, et GitHub refuse les fichiers de plus de 100 Mo. Le modèle est donc dans le registre S3. Le dépôt ne contient que sa description, `deploy/modele.env` : nom, version, emplacement S3, empreinte SHA-256 et consigne système.
+
+**2. À quoi sert l'empreinte SHA-256 ? Que se passerait-il si quelqu'un remplaçait le fichier dans S3 sans changer `deploy/modele.env` ?**
+
+Elle prouve que le fichier téléchargé est exactement celui qui a été validé : ni corrompu, ni remplacé. Si le fichier est remplacé dans S3, tout dépend de l'instance. Si `NOM:VERSION` existe déjà dans Ollama, rien n'est téléchargé et l'ancien modèle reste en service. Sinon (par exemple sur une instance neuve), le fichier est téléchargé, l'empreinte ne correspond pas, le fichier est supprimé, le déploiement échoue et le `.env` n'est pas modifié.
+
+**3. Pourquoi générer une URL d'envoi plutôt que coller des identifiants AWS dans Colab ?**
+
+Colab est un environnement extérieur à AWS, et un notebook se partage facilement. Des identifiants collés dedans donneraient accès à tout le compte. L'URL présignée n'autorise qu'une seule opération (déposer un fichier), à un seul emplacement, pendant une heure.
+
+**4. Le chemin S3 contient déjà la version. À quoi sert alors le versionnage du bucket ?**
+
+La version dans le chemin nomme les livraisons (`v1`, `v2`). Le versionnage du bucket protège contre les erreurs : si un fichier est écrasé ou supprimé sous la même clé, l'ancienne version de l'objet reste récupérable, avec sa date de dépôt.
+
+**5. Pourquoi le retour à v1 a-t-il été si rapide ? Que faudrait-il prévoir avec 20 versions successives ?**
+
+v1 était déjà dans Ollama : aucun téléchargement ni création, seul le conteneur de l'application redémarre. Avec 20 versions d'environ 2 Go chacune, le disque de l'instance se remplirait. Il faudrait une règle de conservation : garder la version en service et la précédente, supprimer les autres avec `ollama rm`, nettoyer les anciennes images (`docker image prune`), et ajouter des règles de cycle de vie dans ECR et S3. Le registre S3 reste l'archive d'où l'on peut tout retélécharger.
+
+## Bonus A : basculer en direct entre v1 et v2
+
+La même question, signée v1 puis v2. v1 est le modèle de l'école : il répond à côté sur TP53, ce qui est attendu.
+
+![Réponse signée v1](rendu/captures/bonusA_reponse_v1.png)
+
+![Réponse signée v2](rendu/captures/bonusA_reponse_v2.png)
+
+**Quel modèle était en service après le dernier commit, et pourquoi ?**
+
+Pour que le test soit parlant, j'ai d'abord rebasculé en direct sur v1, puis fait un commit (`ddfca0f`, ajout du dossier `rendu`) sans toucher à `deploy/modele.env`.
+
+![En direct sur v1 avant le commit](rendu/captures/bonusA_avant_commit_v1.jpg)
+
+Après le pipeline, `/api/health` répond :
+
+```json
+{"ok":true,"version":"ddfca0f","modele":"assistant-tp53:v2","modele_pret":true,"rag":true,"embedding":"bge-m3","embedding_pret":true,"passages":0}
+```
+
+C'est **v2** (`passages` vaut 0 car l'index du RAG était encore en cours de calcul). Le pipeline relit `deploy/modele.env`, qui décrit v2, et remet l'instance dans l'état écrit dans le dépôt. La bascule directe est donc temporaire.
+
+**Pourquoi préfère-t-on la bascule par commit en production ?** Le dépôt reste la seule description de ce qui tourne. Chaque changement est daté, signé, testé et vérifié (empreinte, santé du service), et l'on revient en arrière en rejouant une exécution. Une bascule à la main ne laisse pas de trace dans Git et disparaît au déploiement suivant.
+
+## Bonus B : preuve du fine-tuning
+
+Notebook exécuté : [`rendu/fine_tuning_tp53.ipynb`](rendu/fine_tuning_tp53.ipynb) (`SOURCE = "perso"`, liste `MES_FAITS`, six époques, rappels avant et après, envoi vers S3).
+
+Empreinte de ma v2 :
+
+```
+MODEL_SHA256=d1229bd6db58b4ca6f955eacfde907358b68ea37f1826fd4d42075e9c2a1486e
+```
+
+Date de dépôt dans S3 :
+
+![Date de dépôt](rendu/captures/bonusB_date_depot_s3.jpg)
+
+Le pipeline a vérifié cette empreinte sur le fichier de mon registre (`: OK`) :
+
+![Vérification par le pipeline](rendu/captures/p7_pipeline_v2.jpg)
+
+L'interface répond sur mon sujet, avec `assistant-tp53:v2` dans l'en-tête :
+
+![Interface TP53](rendu/captures/p7_interface_v2.png)
