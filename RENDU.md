@@ -26,6 +26,8 @@ Sortie de `describe-stacks`, puis l'interface qui répond à une question.
 2. **Que cache `NoEcho`, et que ne cache-t-il pas ?** La valeur est masquée dans la console et les réponses de CloudFormation. Elle n'est pas chiffrée pour autant : le code d'accès est écrit en clair dans `/opt/llm/.env` sur l'instance, et passe aussi par le script de démarrage (`UserData`), lisible par quiconque a les droits sur l'instance.
 3. **Deux avantages d'une pile ?** La reproductibilité : le même fichier recrée la même infrastructure, sans oubli, et il est versionné dans Git. La gestion d'ensemble : tout se met à jour ou se supprime en une seule opération, avec retour arrière automatique en cas d'échec.
 
+**Question de la tâche 3 : à quoi sert la ligne `until docker compose exec -T ollama ollama list; do sleep 2; done` ?** Juste après `docker compose up`, Ollama n'est pas encore prêt à répondre. La boucle réessaie toutes les 2 secondes jusqu'à ce qu'il réponde, et seulement alors le script télécharge le modèle. Sans elle, le téléchargement pourrait échouer.
+
 ### Étape 3 : Lab 5, pipeline CI/CD
 
 Historique de l'onglet Actions : exécution rouge de la tâche 4 (test en échec, `deploy` ignoré) et exécutions vertes.
@@ -52,6 +54,14 @@ Les deux lignes de rappel de la tâche 5 : `llama3.2:3b` obtient 41,8 % (0/5), `
 
 ![Rappel avant et après affinage](rendu/captures/e4_rappel.jpg)
 
+**Tâche 6 : les limites du modèle affiné.** Trois questions posées à `eps-assistant`, sans RAG :
+
+- internat : il affirme qu'un foyer et des appartements existent, alors qu'il devait dire qu'il ne sait pas. C'est une réponse inventée ;
+- licence : il répond sur le Master 1, une question voisine ;
+- dates des tranches : la réponse est correcte cette fois (31 décembre et 31 mars).
+
+![Limites du modèle affiné](rendu/captures/e4_limites.png)
+
 **Questions de synthèse**
 
 1. **Pourquoi évaluer avec d'autres formulations ?** Pour vérifier que le modèle a appris les faits et les retrouve quand la question est posée autrement. Avec les phrases de l'entraînement, on mesurerait surtout la mémorisation, et le score serait trop optimiste.
@@ -60,6 +70,12 @@ Les deux lignes de rappel de la tâche 5 : `llama3.2:3b` obtient 41,8 % (0/5), `
 4. **Si les frais changent ?** Il faut mettre à jour les données, réentraîner, convertir et redéployer. La recherche documentaire (RAG) évite de réentraîner : elle fournit au modèle le texte à jour au moment de la question.
 
 ### Étape 5 : Lab 7, recherche documentaire (RAG)
+
+**Lecture du code (tâche 1, `app/main.py`)**
+
+- **Quelle opération mesure la proximité ?** La similarité cosinus. Les vecteurs sont ramenés à une longueur de 1 (`normaliser`), donc `rechercher` n'a besoin que d'un produit scalaire.
+- **Où les passages sont-ils ajoutés ?** À la fin du prompt système, c'est-à-dire dans le premier message (`role: system`) envoyé au modèle, grâce à la fonction `consigne`.
+- **Et si aucun passage ne dépasse le seuil ?** Rien n'est ajouté : le modèle répond avec ses connaissances générales et aucune ligne « Sources » ne s'affiche.
 
 Réponses avec leur ligne « Sources » :
 
@@ -139,7 +155,7 @@ L'interface avec v2 :
 
 ## Partie 8 : personnaliser l'interface
 
-Modifications : couleur violette, bandeau avec sous-titre, bulles arrondies, message d'accueil, titre de l'onglet « Assistant de Salsabil · gène TP53 ». Modification personnelle : un pied de page avec mon nom et celui de l'assistant.
+Modifications : couleur violette, bandeau avec sous-titre, bulles arrondies, message d'accueil, titre de l'onglet « Assistant de Salsabil pour le gène TP53 ». Modification personnelle : un pied de page avec mon nom et celui de l'assistant.
 
 Avant :
 
